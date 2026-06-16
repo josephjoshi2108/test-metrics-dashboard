@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Test Metrics Dashboard</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f4f6f8;
+      color: #222;
+    }
+
+    header {
+      background: #1f2937;
+      color: white;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .container {
+      padding: 24px;
+      max-width: 1200px;
+      margin: auto;
+    }
+
+    .filter-section {
+      background: white;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    select {
+      padding: 8px;
+      font-size: 14px;
+      margin-left: 8px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+
+    .card h3 {
+      margin: 0;
+      font-size: 16px;
+      color: #555;
+    }
+
+    .card p {
+      font-size: 28px;
+      font-weight: bold;
+      margin: 12px 0 0;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 24px;
+    }
+
+    .chart-box {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    .summary {
+      background: white;
+      margin-top: 24px;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Interactive Test Metrics Dashboard</h1>
+    <p>Prototype dashboard for visualizing QA test execution and defect metrics</p>
+  </header>
+
+  <div class="container">
+
+    <div class="filter-section">
+      <label for="moduleFilter"><strong>Filter by Module:</strong></label>
+      <select id="moduleFilter" onchange="updateDashboard()">
+        <option value="All">All Modules</option>
+        <option value="Login">Login</option>
+        <option value="Payment">Payment</option>
+        <option value="Checkout">Checkout</option>
+        <option value="Search">Search</option>
+      </select>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Total Tests</h3>
+        <p id="totalTests">0</p>
+      </div>
+      <div class="card">
+        <h3>Pass Rate</h3>
+        <p id="passRate">0%</p>
+      </div>
+      <div class="card">
+        <h3>Total Defects</h3>
+        <p id="totalDefects">0</p>
+      </div>
+      <div class="card">
+        <h3>Automation Coverage</h3>
+        <p id="automationCoverage">0%</p>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-box">
+        <h3>Test Execution Status</h3>
+        <canvas id="statusChart"></canvas>
+      </div>
+
+      <div class="chart-box">
+        <h3>Defects by Severity</h3>
+        <canvas id="severityChart"></canvas>
+      </div>
+
+      <div class="chart-box">
+        <h3>Automation Coverage</h3>
+        <canvas id="automationChart"></canvas>
+      </div>
+
+      <div class="chart-box">
+        <h3>Defects by Module</h3>
+        <canvas id="moduleChart"></canvas>
+      </div>
+    </div>
+
+    <div class="summary">
+      <h3>Dashboard Summary</h3>
+      <p>
+        This dashboard displays key QA metrics such as test execution status,
+        defect severity distribution, automation coverage, and defects by module.
+        The module filter allows users to dynamically update the metrics and charts
+        based on selected application areas.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const testData = [
+      { module: "Login", status: "Passed", automation: "Automated", severity: "High" },
+      { module: "Login", status: "Failed", automation: "Automated", severity: "Critical" },
+      { module: "Login", status: "Passed", automation: "Manual", severity: "Medium" },
+      { module: "Payment", status: "Failed", automation: "Automated", severity: "Critical" },
+      { module: "Payment", status: "Failed", automation: "Manual", severity: "High" },
+      { module: "Payment", status: "Passed", automation: "Automated", severity: "Medium" },
+      { module: "Checkout", status: "Passed", automation: "Automated", severity: "Low" },
+      { module: "Checkout", status: "Blocked", automation: "Manual", severity: "High" },
+      { module: "Checkout", status: "Passed", automation: "Automated", severity: "Medium" },
+      { module: "Search", status: "Passed", automation: "Manual", severity: "Low" },
+      { module: "Search", status: "Failed", automation: "Automated", severity: "Medium" },
+      { module: "Search", status: "Passed", automation: "Automated", severity: "Low" }
+    ];
+
+    let statusChart;
+    let severityChart;
+    let automationChart;
+    let moduleChart;
+
+    function countBy(data, key) {
+      const result = {};
+      data.forEach(item => {
+        result[item[key]] = (result[item[key]] || 0) + 1;
+      });
+      return result;
+    }
+
+    function createChart(chartRef, canvasId, type, labels, values, label) {
+      if (chartRef) {
+        chartRef.destroy();
+      }
+
+      return new Chart(document.getElementById(canvasId), {
+        type: type,
+        data: {
+          labels: labels,
+          datasets: [{
+            label: label,
+            data: values
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: {
+              position: "bottom"
+            }
+          }
+        }
+      });
+    }
+
+    function updateDashboard() {
+      const selectedModule = document.getElementById("moduleFilter").value;
+
+      const filteredData = selectedModule === "All"
+        ? testData
+        : testData.filter(item => item.module === selectedModule);
+
+      const totalTests = filteredData.length;
+      const passedTests = filteredData.filter(item => item.status === "Passed").length;
+      const totalDefects = filteredData.filter(item => item.status === "Failed" || item.status === "Blocked").length;
+      const automatedTests = filteredData.filter(item => item.automation === "Automated").length;
+
+      const passRate = totalTests > 0 ? ((passedTests / totalTests) * 100).toFixed(1) : 0;
+      const automationCoverage = totalTests > 0 ? ((automatedTests / totalTests) * 100).toFixed(1) : 0;
+
+      document.getElementById("totalTests").innerText = totalTests;
+      document.getElementById("passRate").innerText = passRate + "%";
+      document.getElementById("totalDefects").innerText = totalDefects;
+      document.getElementById("automationCoverage").innerText = automationCoverage + "%";
+
+      const statusCounts = countBy(filteredData, "status");
+      const severityCounts = countBy(filteredData, "severity");
+      const automationCounts = countBy(filteredData, "automation");
+      const moduleCounts = countBy(filteredData, "module");
+
+      statusChart = createChart(
+        statusChart,
+        "statusChart",
+        "pie",
+        Object.keys(statusCounts),
+        Object.values(statusCounts),
+        "Test Status"
+      );
+
+      severityChart = createChart(
+        severityChart,
+        "severityChart",
+        "bar",
+        Object.keys(severityCounts),
+        Object.values(severityCounts),
+        "Defect Severity"
+      );
+
+      automationChart = createChart(
+        automationChart,
+        "automationChart",
+        "doughnut",
+        Object.keys(automationCounts),
+        Object.values(automationCounts),
+        "Automation Coverage"
+      );
+
+      moduleChart = createChart(
+        moduleChart,
+        "moduleChart",
+        "bar",
+        Object.keys(moduleCounts),
+        Object.values(moduleCounts),
+        "Defects by Module"
+      );
+    }
+
+    updateDashboard();
+  </script>
+</body>
+</html>
